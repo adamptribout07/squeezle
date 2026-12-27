@@ -61,7 +61,7 @@ $("in").oninput=()=>{const v=$("in").value,q=v.toLowerCase().trim();if(S.t==="ro
  if(q.length<3)return;S.names.filter(n=>n.toLowerCase().includes(q)).slice(0,4).forEach(n=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>guess(n);$("sug").append(b)})};
 $("in").onkeydown=e=>{if(e.key!=="Enter")return;const v=$("in").value,exact=S.names.some(n=>n.toLowerCase()===v.toLowerCase());guess(exact||!$("sug").firstChild?v:$("sug").firstChild.textContent)};
 $("bank").onclick=()=>send({t:"bank"});$("next").onclick=()=>send({t:"next"});$("start").onclick=()=>send({t:"start"});
-$("share").onclick=()=>navigator.clipboard.writeText("Squeeze "+today()+": "+S.scores.reduce((a,b)=>a+b,0)+"\n"+S.scores.map(s=>s?"🟩".repeat(Math.ceil(s/153)):"💥").join("\n")+"\n"+location.origin).then(()=>$("share").textContent="Copied");
+$("share").onclick=()=>navigator.clipboard.writeText("Squeeze "+today()+": "+S.scores.reduce((a,b)=>a+b,0)+"\n"+S.scores.map(s=>s?"🟩".repeat(Math.ceil(s/153)):"💥").join("\n")+"\n"+location.origin+location.pathname).then(()=>$("share").textContent="Copied");
 $("friends").onclick=()=>{const u=new URL(location);u.searchParams.set("room",Math.random().toString(36).slice(2,8).toUpperCase());location=u};
 $("email").onclick=async()=>{const email=prompt("Your email address");if(!email)return;let {error}=await sb.auth.updateUser({email});if(error)({error}=await sb.auth.signInWithOtp({email}));$("msg").textContent=error?error.message:"Check your email for the link."};
 if(code){nick=(prompt("Your nickname?")||"Player").slice(0,12)}
