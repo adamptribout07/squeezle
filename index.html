@@ -1,0 +1,69 @@
+<!doctype html><meta charset="utf-8"><title>Squeeze</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<main class="solo"><h1>SQUEEZE</h1><p id="head"></p>
+
+<div id="stage"><div id="seats"></div><div id="play">
+ <div class="jaw" id="top"></div><p style="font-size:70px;margin:0" id="face">💣</p><p id="left"></p><div class="jaw" id="bot"></div>
+ <p id="msg" role="status"></p><input id="in" autocomplete="off" placeholder="Type 3+ letters" aria-label="Your guess"><div id="sug"></div>
+</div></div>
+<ul id="log"></ul>
+<div id="side"><button id="bank"></button><button id="next">Next round</button><button id="share">Copy result</button><button id="start">Start match</button><button id="friends">Play with friends</button><button id="email">Save my progress</button></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let code=new URLSearchParams(location.search).get("room"),nick,S={},timer,channel,lastType=0,typeTimer;
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const today=()=>new Date().toLocaleDateString("en-CA");
+const fail=t=>{$("msg").textContent=t;$("in").classList.remove("shake");void $("in").offsetWidth;$("in").classList.add("shake")};
+async function send(m){
+ if(m.t==="type"){if(!channel)return;clearTimeout(typeTimer);typeTimer=setTimeout(()=>{lastType=Date.now();channel.send({type:"broadcast",event:"type",payload:{id:S.me,text:m.text.slice(0,30)}})},Math.max(0,300-(Date.now()-lastType)));return}
+ const {data,error}=await sb.functions.invoke("game",{body:{...m,date:today(),room:code||undefined,nick}});
+ if(error)return fail("Couldn’t reach the server.");
+ if(data.changed)channel.send({type:"broadcast",event:"changed",payload:{}});
+ data.t==="error"?fail(data.msg):render(data);
+}
+async function connect(){
+ const {data}=await sb.auth.getSession();
+ if(!data.session){const {error}=await sb.auth.signInAnonymously();if(error)return fail("Guest sign-in failed: "+error.message)}
+ if(!code)return send({t:"state"});
+ channel=sb.channel("room:"+code.toUpperCase())
+  .on("broadcast",{event:"changed"},()=>send({t:"sync"}))
+  .on("broadcast",{event:"type"},({payload:p})=>{const b=p.id===S.turn&&$("b"+p.id);if(b){b.textContent=p.text;b.hidden=!p.text}})
+  .subscribe(s=>s==="SUBSCRIBED"&&send({t:"join"}));
+}
+function render(m){
+ const room=m.t==="room",changed=m.floor!==S.floor||m.ceiling!==S.ceiling;S=m;
+ document.querySelector("main").className=room?"friends":"solo";
+ const mine=room&&m.turn===m.me,open=room?mine:!m.done;
+ $("top").textContent="Ceiling: "+(m.ceiling||"anything above");$("bot").textContent="Floor: "+(m.floor||"anything below");
+ if(changed)for(const j of[$("top"),$("bot")]){j.classList.remove("slam");void j.offsetWidth;j.classList.add("slam")}
+ $("left").textContent=m.left?m.left+" left":"";$("msg").textContent=m.msg+(m.reveal?" The mine was "+m.reveal+".":"");
+ $("in").disabled=!open;$("in").value="";$("sug").innerHTML="";if(open)$("in").focus();
+ $("face").textContent=/Boom/.test(m.msg)?"💥":m.left<10?"😰":"💣";
+ document.body.className=!room&&/Boom/.test(m.msg)?"boom":"";
+ $("bank").hidden=room||m.done;$("bank").disabled=!m.safe;$("bank").textContent="Bank "+m.points;
+ $("next").hidden=room||!m.done||m.round===3;$("share").hidden=room||!m.done||m.round<3;
+ $("start").hidden=!room||!!m.turn;$("friends").hidden=room;$("log").hidden=room;
+ $("log").replaceChildren(...(m.log||[]).map(t=>Object.assign(document.createElement("li"),{textContent:t})));
+ $("seats").replaceChildren();clearInterval(timer);
+ if(!room){$("head").textContent="Round "+m.round+" of 3: "+m.title+". Total "+m.scores.reduce((a,b)=>a+b,0);return}
+ const n=m.players.length;let asked=0;
+ m.players.forEach((p,i)=>{const d=document.createElement("div"),a=Math.PI/2+2*Math.PI*i/n,b=document.createElement("b");
+  d.className="seat"+(p.id===m.turn?" turn":"")+(p.playing&&!p.alive?" out":"");
+  d.textContent=(p.playing&&!p.alive?"💥 ":"")+p.nick+" "+"★".repeat(p.wins);
+  d.style.left=50+42*Math.cos(a)+"%";d.style.top=50+43*Math.sin(a)+"%";b.id="b"+p.id;b.hidden=true;d.append(b);$("seats").append(d)});
+ let end=Date.now()+m.ends;const tick=()=>{if(m.turn&&Date.now()>end+300&&Date.now()-asked>3000){asked=Date.now();send({t:"sync"})}$("head").textContent="Room "+m.code+(m.turn?": "+m.title+". "+(mine?"Your turn":"Waiting")+", "+Math.max(0,Math.ceil((end-Date.now())/1000))+"s":". Share this page’s link, then anyone can start (2 to 6 players).")};
+ tick();timer=setInterval(tick,250);
+}
+const guess=name=>{send({t:"guess",name});$("sug").innerHTML="";send({t:"type",text:""})};
+$("in").oninput=()=>{const v=$("in").value,q=v.toLowerCase().trim();if(S.t==="room")send({t:"type",text:v});$("sug").innerHTML="";
+ if(q.length<3)return;S.names.filter(n=>n.toLowerCase().includes(q)).slice(0,4).forEach(n=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>guess(n);$("sug").append(b)})};
+$("in").onkeydown=e=>{if(e.key!=="Enter")return;const v=$("in").value,exact=S.names.some(n=>n.toLowerCase()===v.toLowerCase());guess(exact||!$("sug").firstChild?v:$("sug").firstChild.textContent)};
+$("bank").onclick=()=>send({t:"bank"});$("next").onclick=()=>send({t:"next"});$("start").onclick=()=>send({t:"start"});
+$("share").onclick=()=>navigator.clipboard.writeText("Squeeze "+today()+": "+S.scores.reduce((a,b)=>a+b,0)+"\n"+S.scores.map(s=>s?"🟩".repeat(Math.ceil(s/153)):"💥").join("\n")+"\n"+location.origin).then(()=>$("share").textContent="Copied");
+$("friends").onclick=()=>{const u=new URL(location);u.searchParams.set("room",Math.random().toString(36).slice(2,8).toUpperCase());location=u};
+$("email").onclick=async()=>{const email=prompt("Your email address");if(!email)return;let {error}=await sb.auth.updateUser({email});if(error)({error}=await sb.auth.signInWithOtp({email}));$("msg").textContent=error?error.message:"Check your email for the link."};
+if(code){nick=(prompt("Your nickname?")||"Player").slice(0,12)}
+connect();
+</script>
